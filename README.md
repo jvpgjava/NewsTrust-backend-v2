@@ -11,10 +11,19 @@ apresentado no InovaEduBr Summit 2026.
 S = (0.35 x R) + (0.25 x T) + (0.30 x V) + (0.10 x D)
 ```
 
-- **R** - reputacao da fonte (hoje via ScamAdviser)
-- **T** - consistencia textual (indicadores linguisticos deterministicos)
-- **V** - verificacao cruzada (RAG: similaridade de cosseno com noticias ja processadas via pgvector/HNSW)
-- **D** - padrao de disseminacao (assume baseline neutro quando nao ha dado disponivel)
+- **R** - reputacao da fonte (ScamAdviser + lista curada de veiculos/checadores com suporte a subdominios + registro de portais de satira + heuristicas estruturais de dominio)
+- **T** - consistencia textual (teoria da inoculacao, distincao fato/opiniao/satira, preservacao de siglas reais + analise semantica estruturada em JSON via LLM com protecao contra prompt injection)
+- **V** - verificacao cruzada (RAG/pgvector com corte minimo de similaridade e protecao anti-autovazamento + busca externa em allowlist de veiculos jornalisticos e agencias de checagem com classificacao de stance e dominancia de desmentidos)
+- **D** - padrao de disseminacao (deteccao de sinais de corrente viral, com baseline neutro transparente de 50/100 quando ausentes)
+
+## Guardrails e Seguranca
+
+Inspirado no **CesucaCode** e no **MalhaAI**, o pipeline aplica guardrails deterministicos de ponta a ponta:
+
+- **Input Guard (`InputGuard` / `SafeText`)**: remove caracteres de controle e ofuscacao zero-width, detecta tentativas de *prompt injection* e manipulacao de score, encapsula dados nao confiaveis em delimitadores explicitos (`<<NEWS_DATA>>`, `<<EXTERNAL_EVIDENCE>>`) e bloqueia SSRF/esquemas inseguros em URLs.
+- **Output Guard (`ExplanationOutputGuard`)**: valida todas as explicacoes geradas por IA antes de responder ou persistir — bloqueia vazamentos internos (RAG/embeddings/prompt), redige referencias opacas, remove URLs inventadas, rejeita contradicoes com o score deterministico e impede tom absolutista sobre a verdade (fallback deterministico pedagogico).
+- **Rate Limiting (`RateLimitingFilter`)**: limite deslizante por IP em `/api/analysis/**` e `/api/graph/**` com respostas RFC 7807 (`429 Too Many Requests`).
+- **Reprodutibilidade e Validacao**: temperatura `0.0` no LLM, testes arquiteturais hexagonais via **ArchUnit** (`HexagonalArchitectureTest`), suite de regressao de guardrails (`GuardrailsTest`) e benchmark reproduzivel com matriz de confusao, precisao, recall, F1 e vazamento zero (`GoldenEvaluationBenchmarkTest`).
 
 Os pesos sao configuraveis por perfil em `application.properties`
 (`newstrust.scoring.*`), sem necessidade de recompilar - ha perfis de exemplo

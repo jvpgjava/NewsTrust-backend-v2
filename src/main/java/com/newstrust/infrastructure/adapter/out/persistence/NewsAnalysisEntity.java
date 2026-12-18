@@ -1,5 +1,7 @@
 package com.newstrust.infrastructure.adapter.out.persistence;
 
+import com.newstrust.domain.model.AnalysisInsights;
+import com.newstrust.domain.model.ContentType;
 import com.newstrust.domain.model.CredibilityFactors;
 import com.newstrust.domain.model.CredibilityScore;
 import com.newstrust.domain.model.Embedding;
@@ -94,6 +96,42 @@ public class NewsAnalysisEntity {
     @Column(name = "explanation", columnDefinition = "TEXT")
     private List<String> aiGeneratedExplanations = new ArrayList<>();
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "content_type", nullable = false, length = 30)
+    private ContentType contentType = ContentType.UNCLEAR;
+
+    @Column(name = "prompt_injection_detected", nullable = false)
+    private boolean promptInjectionDetected;
+
+    @ElementCollection
+    @CollectionTable(name = "news_analysis_manipulation_signal", joinColumns = @JoinColumn(name = "news_analysis_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "signal", columnDefinition = "TEXT")
+    private List<String> manipulationSignals = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "news_analysis_quality_signal", joinColumns = @JoinColumn(name = "news_analysis_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "signal", columnDefinition = "TEXT")
+    private List<String> qualitySignals = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "news_analysis_lateral_step", joinColumns = @JoinColumn(name = "news_analysis_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "step", columnDefinition = "TEXT")
+    private List<String> lateralReadingSteps = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "news_analysis_guardrail_flag", joinColumns = @JoinColumn(name = "news_analysis_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "flag", length = 80)
+    private List<String> guardrailFlags = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "news_analysis_external_evidence", joinColumns = @JoinColumn(name = "news_analysis_id"))
+    @OrderColumn(name = "position")
+    private List<ExternalEvidenceEmbeddable> externalEvidence = new ArrayList<>();
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -129,6 +167,18 @@ public class NewsAnalysisEntity {
 
         entity.reasons = score.reasons().stream().map(ScoreReasonEmbeddable::fromDomain).collect(Collectors.toList());
         entity.aiGeneratedExplanations = new ArrayList<>(analysis.aiGeneratedExplanations());
+
+        AnalysisInsights insights = analysis.insights();
+        entity.contentType = insights.contentType();
+        entity.promptInjectionDetected = insights.promptInjectionDetected();
+        entity.manipulationSignals = new ArrayList<>(insights.manipulationSignals());
+        entity.qualitySignals = new ArrayList<>(insights.qualitySignals());
+        entity.lateralReadingSteps = new ArrayList<>(insights.lateralReadingSteps());
+        entity.guardrailFlags = new ArrayList<>(insights.guardrailFlags());
+        entity.externalEvidence = insights.externalEvidence().stream()
+                .map(ExternalEvidenceEmbeddable::fromDomain)
+                .collect(Collectors.toList());
+
         entity.createdAt = analysis.createdAt();
         return entity;
     }
@@ -150,8 +200,18 @@ public class NewsAnalysisEntity {
                 weights,
                 reasons.stream().map(ScoreReasonEmbeddable::toDomain).collect(Collectors.toList()));
 
+        AnalysisInsights insights = new AnalysisInsights(
+                contentType == null ? ContentType.UNCLEAR : contentType,
+                manipulationSignals,
+                qualitySignals,
+                externalEvidence.stream().map(ExternalEvidenceEmbeddable::toDomain).toList(),
+                lateralReadingSteps,
+                promptInjectionDetected,
+                guardrailFlags
+        );
+
         return new NewsAnalysis(id, title, content, sourceUrl, new Embedding(embedding), score,
-                aiGeneratedExplanations, createdAt);
+                aiGeneratedExplanations, createdAt, insights);
     }
 
     public UUID getId() {

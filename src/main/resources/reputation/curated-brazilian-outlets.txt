@@ -1,9 +1,9 @@
-# Lista curada de veiculos jornalisticos brasileiros com registro editorial
-# publico consolidado (artigo, Secao 3.2: fator R consulta "bases de reputacao
-# como o ScamAdviser, alem de uma lista curada de veiculos jornalisticos
-# brasileiros com registro editorial publico"). Nao e exaustiva - adicione um
-# dominio por linha conforme necessario. Linhas comecando com # sao comentarios.
+# Lista curada de veiculos jornalisticos brasileiros e internacionais com registro
+# editorial publico consolidado + agencias de checagem de fatos (artigo, Secoes 3.2 e 4.4).
+# Suporta matching exato e de subdominios (ex: economia.estadao.com.br -> estadao.com.br).
 
+# Imprensa brasileira consolidada
+globo.com
 g1.globo.com
 oglobo.globo.com
 valor.globo.com
@@ -11,8 +11,10 @@ folha.uol.com.br
 uol.com.br
 estadao.com.br
 agenciabrasil.ebc.com.br
+ebc.com.br
 cnnbrasil.com.br
 bbc.com
+bbc.co.uk
 r7.com
 band.uol.com.br
 correiobraziliense.com.br
@@ -22,8 +24,45 @@ metropoles.com
 veja.abril.com.br
 exame.com
 terra.com.br
+nexojornal.com.br
+piaui.folha.uol.com.br
+infomoney.com.br
+cartacapital.com.br
+intercept.com.br
+brasildefato.com.br
+jovempan.com.br
+sbtnews.sbt.com.br
+gauchazh.clicrbs.com.br
+zerohora.clicrbs.com.br
+nsctotal.com.br
+em.com.br
+otempo.com.br
+jc.ne10.uol.com.br
+diariodonordeste.verdesmares.com.br
 
-# Agencias de checagem de fatos citadas no artigo (Secao 4.4, trabalhos futuros)
+# Agencias de checagem de fatos (Brasil e internacional)
 aosfatos.org
 lupa.uol.com.br
 agenciapublica.org
+boatos.org
+e-farsas.com
+projetocomprova.com.br
+checamos.afp.com
+snopes.com
+politifact.com
+factcheck.org
+fullfact.org
+
+# Agencias e imprensa internacional de referencia
+reuters.com
+apnews.com
+afp.com
+dw.com
+elpais.com
+nytimes.com
+theguardian.com
+washingtonpost.com
+nature.com
+science.org
+fiocruz.br
+butantan.gov.br

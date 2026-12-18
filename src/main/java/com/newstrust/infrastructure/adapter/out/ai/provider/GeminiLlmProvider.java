@@ -28,10 +28,13 @@ public class GeminiLlmProvider {
     @Bean
     public ChatModel chatModel(
             @Value("${newstrust.ai.gemini.api-key}") String apiKey,
-            @Value("${newstrust.ai.gemini.chat-model}") String modelName) {
+            @Value("${newstrust.ai.gemini.chat-model}") String modelName,
+            @Value("${newstrust.ai.gemini.temperature:0.0}") Double temperature) {
         return GoogleAiGeminiChatModel.builder()
                 .apiKey(apiKey)
                 .modelName(modelName)
+                // Temperatura baixa/zero reduz variabilidade entre execucoes (artigo, Secao 4.4: reprodutibilidade).
+                .temperature(temperature)
                 .build();
     }
 

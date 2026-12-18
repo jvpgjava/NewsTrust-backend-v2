@@ -4,6 +4,7 @@ import com.newstrust.domain.model.SourceReputation;
 import com.newstrust.domain.port.out.SourceReputationPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -13,43 +14,57 @@ import java.util.List;
 import java.util.OptionalDouble;
 
 /**
- * Consulta a reputacao de um dominio combinando duas fontes, como descrito no
- * artigo (Secao 3.2): o ScamAdviser (base ja usada pelo sistema hoje em
- * producao) e uma lista curada de veiculos jornalisticos brasileiros
- * consolidados ({@link CuratedBrazilianOutlets}). Estar na lista curada so
- * pode ELEVAR a reputacao (nunca reduzir abaixo do que o ScamAdviser jaz
- * indicar) - e um sinal editorial adicional, nao um substituto.
- * <p>
- * Qualquer falha do ScamAdviser (sem chave configurada, timeout, erro HTTP,
- * resposta inesperada) cai para um baseline neutro em vez de penalizar a fonte
- * sem evidencia - o mesmo principio de "ausencia de dado nao distorce o score"
- * aplicado ao fator D no dominio.
+ * Consulta a reputacao de um dominio combinando tres sinais auditaveis:
+ * 1) ScamAdviser (quando a chave de API esta configurada e responde);
+ * 2) Lista curada de veiculos jornalisticos e checadores ({@link CuratedBrazilianOutlets});
+ * 3) Heuristica estrutural de dominio ({@link DomainReputationHeuristics}): portais de
+ *    satira, dominios institucionais (.gov.br/.edu.br), imitacao de marcas e TLDs de risco.
  */
 @Component
 public class ScamAdviserReputationAdapter implements SourceReputationPort {
 
     private static final Logger log = LoggerFactory.getLogger(ScamAdviserReputationAdapter.class);
     private static final String CURATED_LIST_SIGNAL =
-            "Domínio consta na lista curada de veículos jornalísticos brasileiros consolidados.";
+            "Domínio consta na lista curada de veículos jornalísticos e agências de checagem consolidados.";
 
     private final RestClient restClient;
     private final String apiKey;
     private final CuratedBrazilianOutlets curatedOutlets;
+    private final DomainReputationHeuristics domainHeuristics;
 
+    @Autowired
     public ScamAdviserReputationAdapter(RestClient.Builder restClientBuilder,
                                          @Value("${newstrust.reputation.scamadviser.base-url}") String baseUrl,
                                          @Value("${newstrust.reputation.scamadviser.api-key:}") String apiKey,
-                                         CuratedBrazilianOutlets curatedOutlets) {
+                                         CuratedBrazilianOutlets curatedOutlets,
+                                         DomainReputationHeuristics domainHeuristics) {
         this.restClient = restClientBuilder.baseUrl(baseUrl).build();
         this.apiKey = apiKey;
         this.curatedOutlets = curatedOutlets;
+        this.domainHeuristics = domainHeuristics;
+    }
+
+    public ScamAdviserReputationAdapter(RestClient.Builder restClientBuilder,
+                                         String baseUrl,
+                                         String apiKey,
+                                         CuratedBrazilianOutlets curatedOutlets) {
+        this(restClientBuilder, baseUrl, apiKey, curatedOutlets, new DomainReputationHeuristics(curatedOutlets));
     }
 
     @Override
     public SourceReputation lookup(String domain) {
+        if (curatedOutlets.isSatireDomain(domain)) {
+            return domainHeuristics.evaluate(domain);
+        }
+
         SourceReputation scamAdviserResult = lookupScamAdviser(domain);
         OptionalDouble curatedScore = curatedOutlets.reputationFor(domain);
-        return blendWithCuratedList(scamAdviserResult, curatedScore);
+        if (curatedScore.isPresent()) {
+            return blendWithCuratedList(scamAdviserResult, curatedScore);
+        }
+
+        SourceReputation heuristic = domainHeuristics.evaluate(domain);
+        return blendWithHeuristics(scamAdviserResult, heuristic);
     }
 
     /**
@@ -65,6 +80,28 @@ public class ScamAdviserReputationAdapter implements SourceReputationPort {
         List<String> signals = new ArrayList<>(scamAdviserResult.signals());
         signals.add(0, CURATED_LIST_SIGNAL);
         return new SourceReputation(scamAdviserResult.domain(), blended, categoryFor(blended), signals);
+    }
+
+    static SourceReputation blendWithHeuristics(SourceReputation scamAdviserResult, SourceReputation heuristic) {
+        if (heuristic == null || heuristic.signals().isEmpty()) {
+            return scamAdviserResult;
+        }
+        List<String> mergedSignals = new ArrayList<>(scamAdviserResult.signals());
+        for (String signal : heuristic.signals()) {
+            if (!mergedSignals.contains(signal)) {
+                mergedSignals.add(signal);
+            }
+        }
+        // Se o ScamAdviser caiu no baseline neutro sem sinais, adota o score heuristico estrutural.
+        boolean scamWasNeutral = scamAdviserResult.signals().isEmpty()
+                && Math.abs(scamAdviserResult.reputationScore() - 50.0) < 1e-6;
+        double finalScore = scamWasNeutral
+                ? heuristic.reputationScore()
+                : Math.min(scamAdviserResult.reputationScore(), heuristic.reputationScore());
+        String category = "satira".equals(heuristic.category()) || "institucional".equals(heuristic.category())
+                ? heuristic.category()
+                : categoryFor(finalScore);
+        return new SourceReputation(scamAdviserResult.domain(), finalScore, category, List.copyOf(mergedSignals));
     }
 
     private SourceReputation lookupScamAdviser(String domain) {
@@ -94,12 +131,6 @@ public class ScamAdviserReputationAdapter implements SourceReputationPort {
     }
 
     private static String categoryFor(double score) {
-        if (score >= 80.0) {
-            return "confiavel";
-        }
-        if (score >= 50.0) {
-            return "moderada";
-        }
-        return "suspeita";
+        return DomainReputationHeuristics.categoryFor(score);
     }
 }
