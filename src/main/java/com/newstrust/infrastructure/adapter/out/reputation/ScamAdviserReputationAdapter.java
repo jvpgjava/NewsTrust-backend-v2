@@ -2,6 +2,7 @@ package com.newstrust.infrastructure.adapter.out.reputation;
 
 import com.newstrust.domain.model.SourceReputation;
 import com.newstrust.domain.port.out.SourceReputationPort;
+import com.newstrust.infrastructure.cache.TtlCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,8 +10,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.OptionalDouble;
 
 /**
@@ -31,6 +35,7 @@ public class ScamAdviserReputationAdapter implements SourceReputationPort {
     private final String apiKey;
     private final CuratedBrazilianOutlets curatedOutlets;
     private final DomainReputationHeuristics domainHeuristics;
+    private final TtlCache<String, SourceReputation> cache = new TtlCache<>(Duration.ofMinutes(30), 1000);
 
     @Autowired
     public ScamAdviserReputationAdapter(RestClient.Builder restClientBuilder,
@@ -53,18 +58,27 @@ public class ScamAdviserReputationAdapter implements SourceReputationPort {
 
     @Override
     public SourceReputation lookup(String domain) {
+        String key = domain == null ? "" : domain.trim().toLowerCase(Locale.ROOT);
+        Optional<SourceReputation> cached = cache.get(key);
+        if (cached.isPresent()) {
+            return cached.get();
+        }
+
+        SourceReputation resolved;
         if (curatedOutlets.isSatireDomain(domain)) {
-            return domainHeuristics.evaluate(domain);
+            resolved = domainHeuristics.evaluate(domain);
+        } else {
+            SourceReputation scamAdviserResult = lookupScamAdviser(domain);
+            OptionalDouble curatedScore = curatedOutlets.reputationFor(domain);
+            if (curatedScore.isPresent()) {
+                resolved = blendWithCuratedList(scamAdviserResult, curatedScore);
+            } else {
+                SourceReputation heuristic = domainHeuristics.evaluate(domain);
+                resolved = blendWithHeuristics(scamAdviserResult, heuristic);
+            }
         }
-
-        SourceReputation scamAdviserResult = lookupScamAdviser(domain);
-        OptionalDouble curatedScore = curatedOutlets.reputationFor(domain);
-        if (curatedScore.isPresent()) {
-            return blendWithCuratedList(scamAdviserResult, curatedScore);
-        }
-
-        SourceReputation heuristic = domainHeuristics.evaluate(domain);
-        return blendWithHeuristics(scamAdviserResult, heuristic);
+        cache.put(key, resolved);
+        return resolved;
     }
 
     /**

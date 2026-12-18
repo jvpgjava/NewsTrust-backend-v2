@@ -1,10 +1,12 @@
 package com.newstrust.infrastructure.adapter.out.persistence;
 
 import com.newstrust.domain.model.AnalysisInsights;
+import com.newstrust.domain.model.AnalysisTrace;
 import com.newstrust.domain.model.ContentType;
 import com.newstrust.domain.model.CredibilityFactors;
 import com.newstrust.domain.model.CredibilityScore;
 import com.newstrust.domain.model.Embedding;
+import com.newstrust.domain.model.EvidenceCoverage;
 import com.newstrust.domain.model.NewsAnalysis;
 import com.newstrust.domain.model.RiskLevel;
 import com.newstrust.domain.model.ScoreWeights;
@@ -103,6 +105,25 @@ public class NewsAnalysisEntity {
     @Column(name = "prompt_injection_detected", nullable = false)
     private boolean promptInjectionDetected;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "evidence_coverage", nullable = false, length = 20)
+    private EvidenceCoverage evidenceCoverage = EvidenceCoverage.LIMITED;
+
+    @Column(name = "scoring_profile", nullable = false, length = 40)
+    private String scoringProfile = "default";
+
+    @Column(name = "model_name", nullable = false, length = 80)
+    private String modelName = "unknown";
+
+    @Column(name = "model_temperature", nullable = false)
+    private double modelTemperature;
+
+    @Column(name = "prompt_version", nullable = false, length = 30)
+    private String promptVersion = AnalysisTrace.CURRENT_PROMPT_VERSION;
+
+    @Column(name = "total_latency_ms", nullable = false)
+    private long totalLatencyMs;
+
     @ElementCollection
     @CollectionTable(name = "news_analysis_manipulation_signal", joinColumns = @JoinColumn(name = "news_analysis_id"))
     @OrderColumn(name = "position")
@@ -171,6 +192,12 @@ public class NewsAnalysisEntity {
         AnalysisInsights insights = analysis.insights();
         entity.contentType = insights.contentType();
         entity.promptInjectionDetected = insights.promptInjectionDetected();
+        entity.evidenceCoverage = insights.evidenceCoverage();
+        entity.scoringProfile = insights.trace().scoringProfile();
+        entity.modelName = insights.trace().modelName();
+        entity.modelTemperature = insights.trace().temperature();
+        entity.promptVersion = insights.trace().promptVersion();
+        entity.totalLatencyMs = insights.trace().totalLatencyMs();
         entity.manipulationSignals = new ArrayList<>(insights.manipulationSignals());
         entity.qualitySignals = new ArrayList<>(insights.qualitySignals());
         entity.lateralReadingSteps = new ArrayList<>(insights.lateralReadingSteps());
@@ -200,6 +227,10 @@ public class NewsAnalysisEntity {
                 weights,
                 reasons.stream().map(ScoreReasonEmbeddable::toDomain).collect(Collectors.toList()));
 
+        AnalysisTrace trace = new AnalysisTrace(
+                scoringProfile, modelName, modelTemperature, promptVersion,
+                totalLatencyMs, 0, 0, 0, 0
+        );
         AnalysisInsights insights = new AnalysisInsights(
                 contentType == null ? ContentType.UNCLEAR : contentType,
                 manipulationSignals,
@@ -207,7 +238,9 @@ public class NewsAnalysisEntity {
                 externalEvidence.stream().map(ExternalEvidenceEmbeddable::toDomain).toList(),
                 lateralReadingSteps,
                 promptInjectionDetected,
-                guardrailFlags
+                guardrailFlags,
+                evidenceCoverage == null ? EvidenceCoverage.LIMITED : evidenceCoverage,
+                trace
         );
 
         return new NewsAnalysis(id, title, content, sourceUrl, new Embedding(embedding), score,

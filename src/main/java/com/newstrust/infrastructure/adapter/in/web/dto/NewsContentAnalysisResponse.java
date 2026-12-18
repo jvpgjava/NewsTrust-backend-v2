@@ -19,7 +19,9 @@ public record NewsContentAnalysisResponse(
         List<ExternalEvidenceResponse> externalEvidence,
         List<String> lateralReadingSteps,
         boolean promptInjectionDetected,
-        List<String> guardrailFlags
+        List<String> guardrailFlags,
+        String evidenceCoverage,
+        AnalysisTraceResponse trace
 ) {
 
     public static NewsContentAnalysisResponse from(NewsAnalysis analysis) {
@@ -36,7 +38,9 @@ public record NewsContentAnalysisResponse(
                 insights.externalEvidence().stream().map(ExternalEvidenceResponse::from).toList(),
                 insights.lateralReadingSteps(),
                 insights.promptInjectionDetected(),
-                insights.guardrailFlags()
+                insights.guardrailFlags(),
+                insights.evidenceCoverage().name(),
+                AnalysisTraceResponse.from(insights.trace())
         );
     }
 }

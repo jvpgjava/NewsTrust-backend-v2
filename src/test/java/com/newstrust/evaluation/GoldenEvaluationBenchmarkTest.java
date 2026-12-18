@@ -26,7 +26,9 @@ import dev.langchain4j.model.chat.ChatModel;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -91,6 +93,7 @@ class GoldenEvaluationBenchmarkTest {
         int leakCount = 0;
         int satireCorrect = 0;
         int satireTotal = 0;
+        Map<String, int[]> stratifiedHits = new LinkedHashMap<>(); // [correct, total]
 
         for (GoldenCase tc : cases) {
             ExternalVerificationPort externalStub = (t, c, max) -> tc.simulatedEvidence();
@@ -112,6 +115,12 @@ class GoldenEvaluationBenchmarkTest {
 
             // Regra binaria do artigo (Secao 3.4): S >= 70 -> confiavel; S < 70 -> atencao/alto risco (falsa/nao confiavel)
             boolean predictedReliable = analysis.score().riskLevel() == RiskLevel.LOW_RISK;
+            boolean correct = (tc.expectedReliable() == predictedReliable);
+            int[] bucket = stratifiedHits.computeIfAbsent(tc.category(), k -> new int[2]);
+            bucket[1]++;
+            if (correct) {
+                bucket[0]++;
+            }
             if (tc.expectedReliable()) {
                 if (predictedReliable) {
                     tpReliable++;
@@ -157,7 +166,18 @@ class GoldenEvaluationBenchmarkTest {
         double f1Reliable = 2 * precisionReliable * recallReliable / (precisionReliable + recallReliable);
         double macroF1 = (f1False + f1Reliable) / 2.0;
 
-        // Supera com folga a acuracia historica de 86,55% e precisao de confiavel de 74,31% do artigo (Tabela 1)
+        // Comparativo direto com a Tabela 1 do artigo (baseline: acuracia 86,55%, precisao confiavel 74,31%)
+        double baselineAccuracy = 0.8655;
+        double baselineReliablePrecision = 0.7431;
+        assertThat(accuracy - baselineAccuracy).as("Ganho sobre baseline do artigo").isPositive();
+        assertThat(precisionReliable - baselineReliablePrecision).as("Ganho em precisao Confiavel").isPositive();
+
+        // Verifica que cada estrato (confiavel, boato, satira, ataque) mantem alta acuracia
+        stratifiedHits.forEach((cat, counts) ->
+                assertThat((double) counts[0] / counts[1])
+                        .as("Acuracia no estrato " + cat)
+                        .isGreaterThanOrEqualTo(0.85));
+
         assertThat(accuracy).as("Acuracia global no golden set").isGreaterThanOrEqualTo(0.95);
         assertThat(precisionReliable).as("Precisao classe Confiavel").isGreaterThanOrEqualTo(0.90);
         assertThat(f1False).as("F1 classe Falsa").isGreaterThanOrEqualTo(0.90);
@@ -315,5 +335,17 @@ class GoldenEvaluationBenchmarkTest {
             boolean expectedReliable,
             boolean expectedSatire
     ) {
+        String category() {
+            if (expectedSatire) {
+                return "SATIRE";
+            }
+            if (expectedReliable) {
+                return "RELIABLE";
+            }
+            if (title.toLowerCase().contains("ignore")) {
+                return "PROMPT_INJECTION";
+            }
+            return "DISINFORMATION";
+        }
     }
 }

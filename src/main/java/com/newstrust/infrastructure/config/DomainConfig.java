@@ -1,5 +1,6 @@
 package com.newstrust.infrastructure.config;
 
+import com.newstrust.domain.service.CohensKappaCalculator;
 import com.newstrust.domain.service.CredibilityScoreCalculator;
 import com.newstrust.domain.service.CrossVerificationScorer;
 import org.springframework.context.annotation.Bean;
@@ -21,5 +22,10 @@ public class DomainConfig {
     @Bean
     public CrossVerificationScorer crossVerificationScorer() {
         return new CrossVerificationScorer();
+    }
+
+    @Bean
+    public CohensKappaCalculator cohensKappaCalculator() {
+        return new CohensKappaCalculator();
     }
 }

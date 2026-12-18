@@ -8,6 +8,7 @@ public record CredibilityScoreResponse(
         double value,
         String riskLevel,
         ScoreFactorsResponse factors,
+        ScoreWeightsResponse weights,
         List<ScoreReasonResponse> reasons,
         List<String> aiExplanations
 ) {
@@ -17,6 +18,7 @@ public record CredibilityScoreResponse(
                 score.value(),
                 score.riskLevel().name(),
                 ScoreFactorsResponse.from(score.factors()),
+                ScoreWeightsResponse.from(score.weights()),
                 score.reasons().stream().map(ScoreReasonResponse::from).toList(),
                 aiExplanations);
     }

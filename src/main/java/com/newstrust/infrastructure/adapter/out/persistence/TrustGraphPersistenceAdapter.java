@@ -86,8 +86,14 @@ public class TrustGraphPersistenceAdapter implements TrustGraphRepositoryPort {
     public Optional<NewsGraphNodeDetail> newsNodeDetail(UUID newsId) {
         return newsAnalysisJpaRepository.findById(newsId).map(entity -> {
             NewsAnalysis analysis = entity.toDomain();
-            List<GraphEdge> connections = newsNetwork().edges().stream()
-                    .filter(edge -> edge.sourceId().equals(newsId.toString()) || edge.targetId().equals(newsId.toString()))
+            // Consulta O(1) diretamente os vizinhos HNSW do no em vez de reconstruir toda a rede O(N)
+            String literal = PgVectorLiterals.toLiteral(analysis.embedding());
+            List<GraphEdge> connections = newsAnalysisJpaRepository
+                    .findNearestByEmbedding(literal, NEWS_NEIGHBORS_PER_NODE + 1)
+                    .stream()
+                    .filter(neighbor -> !neighbor.getId().equals(newsId))
+                    .filter(neighbor -> neighbor.getSimilarity() >= NEWS_CONTENT_SIMILARITY_THRESHOLD)
+                    .map(neighbor -> new GraphEdge(newsId.toString(), neighbor.getId().toString(), neighbor.getSimilarity()))
                     .toList();
             return new NewsGraphNodeDetail(analysis.id(), analysis.title(), analysis.content(), analysis.score(),
                     analysis.createdAt(), connections);

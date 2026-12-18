@@ -3,11 +3,13 @@ package com.newstrust.application.service;
 import com.newstrust.domain.guardrail.InputGuard;
 import com.newstrust.domain.guardrail.SafeText;
 import com.newstrust.domain.model.AnalysisInsights;
+import com.newstrust.domain.model.AnalysisTrace;
 import com.newstrust.domain.model.ContentType;
 import com.newstrust.domain.model.CredibilityFactors;
 import com.newstrust.domain.model.CredibilityScore;
 import com.newstrust.domain.model.CrossVerificationResult;
 import com.newstrust.domain.model.Embedding;
+import com.newstrust.domain.model.EvidenceCoverage;
 import com.newstrust.domain.model.ExternalEvidence;
 import com.newstrust.domain.model.NewsAnalysis;
 import com.newstrust.domain.model.NewsContentSubmission;
@@ -27,9 +29,11 @@ import com.newstrust.domain.port.out.SourceReputationPort;
 import com.newstrust.domain.port.out.TextConsistencyAnalyzerPort;
 import com.newstrust.domain.service.CredibilityScoreCalculator;
 import com.newstrust.domain.service.CrossVerificationScorer;
+import com.newstrust.domain.service.ScoringProfileRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -41,16 +45,18 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Supplier;
 
 /**
  * Orquestra o caso de uso de analise de conteudo:
  * 1) Inspeciona a entrada com {@link InputGuard} (deteccao de prompt injection e SSRF);
- * 2) Executa concorrentemente em virtual threads: embedding, analise textual detalhada (T),
- *    reputacao da fonte (R), sinais de disseminacao (D) e verificacao cruzada externa em allowlist;
- * 3) Consulta RAG interno (pgvector) e calcula o fator V via {@link CrossVerificationScorer#scoreDetailed}
- *    com corte de relevancia e exclusao de autovazamento;
- * 4) Delega o score final ao dominio puro ({@link CredibilityScoreCalculator});
- * 5) Gera explicacao pedagogica e passos de leitura lateral validados pela guarda de saida e persiste.
+ * 2) Resolve o perfil de pesos solicitado via {@link ScoringProfileRegistry};
+ * 3) Executa concorrentemente em virtual threads: embedding, analise textual detalhada (T),
+ *    reputacao da fonte (R), sinais de disseminacao (D) e verificacao cruzada externa;
+ * 4) Consulta RAG interno (pgvector) e calcula o fator V via {@link CrossVerificationScorer#scoreDetailed};
+ * 5) Delega o score final ao dominio puro ({@link CredibilityScoreCalculator});
+ * 6) Gera explicacao pedagogica validada pela guarda de saida, registra trace de
+ *    reprodutibilidade e persiste.
  */
 @Service
 public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
@@ -70,7 +76,9 @@ public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
     private final ExternalVerificationPort externalVerificationPort;
     private final CredibilityScoreCalculator credibilityScoreCalculator;
     private final CrossVerificationScorer crossVerificationScorer;
-    private final ScoreWeights activeScoreWeights;
+    private final ScoringProfileRegistry scoringProfileRegistry;
+    private final String configuredModelName;
+    private final double configuredTemperature;
 
     @Autowired
     public AnalyzeNewsContentService(EmbeddingGeneratorPort embeddingGeneratorPort,
@@ -83,7 +91,9 @@ public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
                                       ExternalVerificationPort externalVerificationPort,
                                       CredibilityScoreCalculator credibilityScoreCalculator,
                                       CrossVerificationScorer crossVerificationScorer,
-                                      ScoreWeights activeScoreWeights) {
+                                      ScoringProfileRegistry scoringProfileRegistry,
+                                      @Value("${newstrust.ai.gemini.chat-model:gemini}") String configuredModelName,
+                                      @Value("${newstrust.ai.gemini.temperature:0.0}") double configuredTemperature) {
         this.embeddingGeneratorPort = embeddingGeneratorPort;
         this.similaritySearchPort = similaritySearchPort;
         this.newsAnalysisRepositoryPort = newsAnalysisRepositoryPort;
@@ -95,7 +105,27 @@ public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
                 ? NOOP_EXTERNAL_VERIFICATION : externalVerificationPort;
         this.credibilityScoreCalculator = credibilityScoreCalculator;
         this.crossVerificationScorer = crossVerificationScorer;
-        this.activeScoreWeights = activeScoreWeights;
+        this.scoringProfileRegistry = scoringProfileRegistry == null
+                ? ScoringProfileRegistry.defaultOnly(ScoreWeights.DEFAULT) : scoringProfileRegistry;
+        this.configuredModelName = configuredModelName;
+        this.configuredTemperature = configuredTemperature;
+    }
+
+    public AnalyzeNewsContentService(EmbeddingGeneratorPort embeddingGeneratorPort,
+                                      SimilaritySearchPort similaritySearchPort,
+                                      NewsAnalysisRepositoryPort newsAnalysisRepositoryPort,
+                                      LlmExplanationPort llmExplanationPort,
+                                      SourceReputationPort sourceReputationPort,
+                                      TextConsistencyAnalyzerPort textConsistencyAnalyzerPort,
+                                      DisseminationPatternPort disseminationPatternPort,
+                                      ExternalVerificationPort externalVerificationPort,
+                                      CredibilityScoreCalculator credibilityScoreCalculator,
+                                      CrossVerificationScorer crossVerificationScorer,
+                                      ScoreWeights activeScoreWeights) {
+        this(embeddingGeneratorPort, similaritySearchPort, newsAnalysisRepositoryPort, llmExplanationPort,
+                sourceReputationPort, textConsistencyAnalyzerPort, disseminationPatternPort,
+                externalVerificationPort, credibilityScoreCalculator, crossVerificationScorer,
+                ScoringProfileRegistry.defaultOnly(activeScoreWeights), "gemini", 0.0);
     }
 
     public AnalyzeNewsContentService(EmbeddingGeneratorPort embeddingGeneratorPort,
@@ -110,11 +140,16 @@ public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
                                       ScoreWeights activeScoreWeights) {
         this(embeddingGeneratorPort, similaritySearchPort, newsAnalysisRepositoryPort, llmExplanationPort,
                 sourceReputationPort, textConsistencyAnalyzerPort, disseminationPatternPort,
-                NOOP_EXTERNAL_VERIFICATION, credibilityScoreCalculator, crossVerificationScorer, activeScoreWeights);
+                NOOP_EXTERNAL_VERIFICATION, credibilityScoreCalculator, crossVerificationScorer,
+                ScoringProfileRegistry.defaultOnly(activeScoreWeights), "gemini", 0.0);
     }
 
     @Override
     public NewsAnalysis analyze(NewsContentSubmission submission) {
+        long totalStart = System.nanoTime();
+
+        ScoringProfileRegistry.ResolvedProfile resolvedProfile = scoringProfileRegistry.resolve(submission.scoringProfile());
+
         InputGuard.InputInspection inputInspection = InputGuard.inspectText(submission.title(), submission.content());
         if (inputInspection.promptInjectionDetected()) {
             log.warn("Sinais de prompt injection detectados na submissao: {}", inputInspection.flags());
@@ -130,22 +165,26 @@ public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
         try (ExecutorService virtualThreads = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<Embedding> embeddingFuture = virtualThreads.submit(
                     () -> embeddingGeneratorPort.generate(sanitizedForEmbedding));
-            Future<TextAnalysisReport> textReportFuture = virtualThreads.submit(
-                    () -> analyzeTextSafely(submission));
-            Future<SourceReputation> reputationFuture = virtualThreads.submit(
-                    () -> resolveSourceReputation(validatedDomain));
+            Future<Timed<TextAnalysisReport>> textReportFuture = virtualThreads.submit(
+                    () -> timed(() -> analyzeTextSafely(submission)));
+            Future<Timed<SourceReputation>> reputationFuture = virtualThreads.submit(
+                    () -> timed(() -> resolveSourceReputation(validatedDomain)));
             Future<OptionalDouble> disseminationFuture = virtualThreads.submit(
                     () -> disseminationPatternPort.analyze(submission));
-            Future<List<ExternalEvidence>> externalEvidenceFuture = virtualThreads.submit(
-                    () -> searchExternalSafely(submission));
+            Future<Timed<List<ExternalEvidence>>> externalEvidenceFuture = virtualThreads.submit(
+                    () -> timed(() -> searchExternalSafely(submission)));
 
             Embedding embedding = await(embeddingFuture);
             List<SimilarNewsMatch> similarNews = similaritySearchPort.findMostSimilar(embedding, TOP_K_SIMILAR_NEWS);
 
-            TextAnalysisReport textReport = await(textReportFuture);
-            SourceReputation reputation = await(reputationFuture);
+            Timed<TextAnalysisReport> textTimed = await(textReportFuture);
+            Timed<SourceReputation> reputationTimed = await(reputationFuture);
             OptionalDouble dissemination = await(disseminationFuture);
-            List<ExternalEvidence> externalEvidence = await(externalEvidenceFuture);
+            Timed<List<ExternalEvidence>> externalTimed = await(externalEvidenceFuture);
+
+            TextAnalysisReport textReport = textTimed.value();
+            SourceReputation reputation = reputationTimed.value();
+            List<ExternalEvidence> externalEvidence = externalTimed.value();
 
             CrossVerificationResult crossVerification = crossVerificationScorer.scoreDetailed(
                     submission.title(), similarNews, externalEvidence);
@@ -156,10 +195,11 @@ public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
                     crossVerification.score(),
                     dissemination
             );
-            CredibilityScore score = credibilityScoreCalculator.calculate(factors, activeScoreWeights);
+            CredibilityScore score = credibilityScoreCalculator.calculate(factors, resolvedProfile.weights());
 
-            PedagogicalExplanation pedagogical = explainSafely(
-                    submission, score, textReport, crossVerification, reputation);
+            Timed<PedagogicalExplanation> explanationTimed = timed(() -> explainSafely(
+                    submission, score, textReport, crossVerification, reputation));
+            PedagogicalExplanation pedagogical = explanationTimed.value();
 
             List<String> allGuardrailFlags = new ArrayList<>(inputInspection.flags());
             allGuardrailFlags.addAll(pedagogical.outputGuardFlags());
@@ -168,6 +208,24 @@ public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
                     ? ContentType.SATIRE
                     : textReport.contentType();
 
+            EvidenceCoverage coverage = EvidenceCoverage.evaluate(
+                    validatedDomain != null,
+                    !crossVerification.isBaseline()
+            );
+
+            long totalMs = elapsedMs(totalStart);
+            AnalysisTrace trace = new AnalysisTrace(
+                    resolvedProfile.name(),
+                    configuredModelName,
+                    configuredTemperature,
+                    AnalysisTrace.CURRENT_PROMPT_VERSION,
+                    totalMs,
+                    reputationTimed.elapsedMs(),
+                    textTimed.elapsedMs(),
+                    externalTimed.elapsedMs(),
+                    explanationTimed.elapsedMs()
+            );
+
             AnalysisInsights insights = new AnalysisInsights(
                     effectiveType,
                     textReport.manipulationSignals(),
@@ -175,7 +233,9 @@ public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
                     crossVerification.externalEvidence(),
                     pedagogical.lateralReadingSteps(),
                     inputInspection.promptInjectionDetected(),
-                    allGuardrailFlags
+                    allGuardrailFlags,
+                    coverage,
+                    trace
             );
 
             NewsAnalysis analysis = new NewsAnalysis(
@@ -239,6 +299,16 @@ public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
         }
     }
 
+    private static <T> Timed<T> timed(Supplier<T> supplier) {
+        long start = System.nanoTime();
+        T value = supplier.get();
+        return new Timed<>(value, elapsedMs(start));
+    }
+
+    private static long elapsedMs(long startNanos) {
+        return Math.max(0L, (System.nanoTime() - startNanos) / 1_000_000L);
+    }
+
     private static <T> T await(Future<T> future) {
         try {
             return future.get();
@@ -248,5 +318,8 @@ public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
         } catch (ExecutionException e) {
             throw new AnalysisOrchestrationException("Falha ao executar chamada assincrona", e.getCause());
         }
+    }
+
+    private record Timed<T>(T value, long elapsedMs) {
     }
 }
