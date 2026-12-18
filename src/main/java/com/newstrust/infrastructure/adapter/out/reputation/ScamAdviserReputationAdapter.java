@@ -35,6 +35,7 @@ public class ScamAdviserReputationAdapter implements SourceReputationPort {
     private final String apiKey;
     private final CuratedBrazilianOutlets curatedOutlets;
     private final DomainReputationHeuristics domainHeuristics;
+    private final RdapDomainAgeAdapter rdapDomainAgeAdapter;
     private final TtlCache<String, SourceReputation> cache = new TtlCache<>(Duration.ofMinutes(30), 1000);
 
     @Autowired
@@ -42,18 +43,28 @@ public class ScamAdviserReputationAdapter implements SourceReputationPort {
                                          @Value("${newstrust.reputation.scamadviser.base-url}") String baseUrl,
                                          @Value("${newstrust.reputation.scamadviser.api-key:}") String apiKey,
                                          CuratedBrazilianOutlets curatedOutlets,
-                                         DomainReputationHeuristics domainHeuristics) {
+                                         DomainReputationHeuristics domainHeuristics,
+                                         RdapDomainAgeAdapter rdapDomainAgeAdapter) {
         this.restClient = restClientBuilder.baseUrl(baseUrl).build();
         this.apiKey = apiKey;
         this.curatedOutlets = curatedOutlets;
         this.domainHeuristics = domainHeuristics;
+        this.rdapDomainAgeAdapter = rdapDomainAgeAdapter;
+    }
+
+    public ScamAdviserReputationAdapter(RestClient.Builder restClientBuilder,
+                                         String baseUrl,
+                                         String apiKey,
+                                         CuratedBrazilianOutlets curatedOutlets,
+                                         DomainReputationHeuristics domainHeuristics) {
+        this(restClientBuilder, baseUrl, apiKey, curatedOutlets, domainHeuristics, null);
     }
 
     public ScamAdviserReputationAdapter(RestClient.Builder restClientBuilder,
                                          String baseUrl,
                                          String apiKey,
                                          CuratedBrazilianOutlets curatedOutlets) {
-        this(restClientBuilder, baseUrl, apiKey, curatedOutlets, new DomainReputationHeuristics(curatedOutlets));
+        this(restClientBuilder, baseUrl, apiKey, curatedOutlets, new DomainReputationHeuristics(curatedOutlets), null);
     }
 
     @Override
@@ -75,10 +86,24 @@ public class ScamAdviserReputationAdapter implements SourceReputationPort {
             } else {
                 SourceReputation heuristic = domainHeuristics.evaluate(domain);
                 resolved = blendWithHeuristics(scamAdviserResult, heuristic);
+                if (rdapDomainAgeAdapter != null && !"institucional".equals(resolved.category())) {
+                    resolved = applyRdapAge(resolved, rdapDomainAgeAdapter.lookupDomainAge(domain));
+                }
             }
         }
         cache.put(key, resolved);
         return resolved;
+    }
+
+    static SourceReputation applyRdapAge(SourceReputation base, Optional<RdapDomainAgeAdapter.AgeAssessment> ageOpt) {
+        if (ageOpt == null || ageOpt.isEmpty()) {
+            return base;
+        }
+        RdapDomainAgeAdapter.AgeAssessment age = ageOpt.get();
+        double adjusted = Math.max(5.0, Math.min(100.0, base.reputationScore() + age.scoreDelta()));
+        List<String> signals = new ArrayList<>(base.signals());
+        signals.add(age.signal());
+        return new SourceReputation(base.domain(), adjusted, categoryFor(adjusted), List.copyOf(signals));
     }
 
     /**

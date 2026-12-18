@@ -10,6 +10,7 @@ import java.util.UUID;
 public record NewsContentAnalysisResponse(
         UUID id,
         String title,
+        String content,
         String sourceUrl,
         CredibilityScoreResponse score,
         Instant analyzedAt,
@@ -21,7 +22,12 @@ public record NewsContentAnalysisResponse(
         boolean promptInjectionDetected,
         List<String> guardrailFlags,
         String evidenceCoverage,
-        AnalysisTraceResponse trace
+        AnalysisTraceResponse trace,
+        List<AtomicClaimResponse> atomicClaims,
+        List<TextHighlightResponse> highlights,
+        String anachronismWarning,
+        double uncertaintyMargin,
+        Double rebalancedScore
 ) {
 
     public static NewsContentAnalysisResponse from(NewsAnalysis analysis) {
@@ -29,6 +35,7 @@ public record NewsContentAnalysisResponse(
         return new NewsContentAnalysisResponse(
                 analysis.id(),
                 analysis.title(),
+                analysis.content(),
                 analysis.sourceUrl(),
                 CredibilityScoreResponse.from(analysis.score(), analysis.aiGeneratedExplanations()),
                 analysis.createdAt(),
@@ -40,7 +47,12 @@ public record NewsContentAnalysisResponse(
                 insights.promptInjectionDetected(),
                 insights.guardrailFlags(),
                 insights.evidenceCoverage().name(),
-                AnalysisTraceResponse.from(insights.trace())
+                AnalysisTraceResponse.from(insights.trace()),
+                insights.atomicClaims().stream().map(AtomicClaimResponse::from).toList(),
+                insights.highlights().stream().map(TextHighlightResponse::from).toList(),
+                insights.anachronismWarning(),
+                insights.uncertaintyMargin(),
+                insights.rebalancedScore()
         );
     }
 }

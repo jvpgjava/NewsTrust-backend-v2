@@ -124,6 +124,15 @@ public class NewsAnalysisEntity {
     @Column(name = "total_latency_ms", nullable = false)
     private long totalLatencyMs;
 
+    @Column(name = "anachronism_warning", columnDefinition = "TEXT")
+    private String anachronismWarning;
+
+    @Column(name = "uncertainty_margin", nullable = false)
+    private double uncertaintyMargin;
+
+    @Column(name = "rebalanced_score")
+    private Double rebalancedScore;
+
     @ElementCollection
     @CollectionTable(name = "news_analysis_manipulation_signal", joinColumns = @JoinColumn(name = "news_analysis_id"))
     @OrderColumn(name = "position")
@@ -152,6 +161,16 @@ public class NewsAnalysisEntity {
     @CollectionTable(name = "news_analysis_external_evidence", joinColumns = @JoinColumn(name = "news_analysis_id"))
     @OrderColumn(name = "position")
     private List<ExternalEvidenceEmbeddable> externalEvidence = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "news_analysis_atomic_claim", joinColumns = @JoinColumn(name = "news_analysis_id"))
+    @OrderColumn(name = "position")
+    private List<AtomicClaimEmbeddable> atomicClaims = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "news_analysis_highlight", joinColumns = @JoinColumn(name = "news_analysis_id"))
+    @OrderColumn(name = "position")
+    private List<TextHighlightEmbeddable> highlights = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -198,12 +217,21 @@ public class NewsAnalysisEntity {
         entity.modelTemperature = insights.trace().temperature();
         entity.promptVersion = insights.trace().promptVersion();
         entity.totalLatencyMs = insights.trace().totalLatencyMs();
+        entity.anachronismWarning = insights.anachronismWarning();
+        entity.uncertaintyMargin = insights.uncertaintyMargin();
+        entity.rebalancedScore = insights.rebalancedScore();
         entity.manipulationSignals = new ArrayList<>(insights.manipulationSignals());
         entity.qualitySignals = new ArrayList<>(insights.qualitySignals());
         entity.lateralReadingSteps = new ArrayList<>(insights.lateralReadingSteps());
         entity.guardrailFlags = new ArrayList<>(insights.guardrailFlags());
         entity.externalEvidence = insights.externalEvidence().stream()
                 .map(ExternalEvidenceEmbeddable::fromDomain)
+                .collect(Collectors.toList());
+        entity.atomicClaims = insights.atomicClaims().stream()
+                .map(AtomicClaimEmbeddable::fromDomain)
+                .collect(Collectors.toList());
+        entity.highlights = insights.highlights().stream()
+                .map(TextHighlightEmbeddable::fromDomain)
                 .collect(Collectors.toList());
 
         entity.createdAt = analysis.createdAt();
@@ -240,7 +268,12 @@ public class NewsAnalysisEntity {
                 promptInjectionDetected,
                 guardrailFlags,
                 evidenceCoverage == null ? EvidenceCoverage.LIMITED : evidenceCoverage,
-                trace
+                trace,
+                atomicClaims.stream().map(AtomicClaimEmbeddable::toDomain).toList(),
+                highlights.stream().map(TextHighlightEmbeddable::toDomain).toList(),
+                anachronismWarning,
+                uncertaintyMargin,
+                rebalancedScore
         );
 
         return new NewsAnalysis(id, title, content, sourceUrl, new Embedding(embedding), score,

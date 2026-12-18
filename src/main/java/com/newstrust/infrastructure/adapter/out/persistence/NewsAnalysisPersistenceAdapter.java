@@ -39,4 +39,12 @@ public class NewsAnalysisPersistenceAdapter implements NewsAnalysisRepositoryPor
     public List<NewsAnalysis> findAll() {
         return jpaRepository.findAll().stream().map(NewsAnalysisEntity::toDomain).toList();
     }
+
+    @Override
+    public boolean existsBySourceUrlOrTitle(String sourceUrl, String title) {
+        if (sourceUrl != null && !sourceUrl.isBlank() && jpaRepository.existsBySourceUrl(sourceUrl)) {
+            return true;
+        }
+        return title != null && !title.isBlank() && jpaRepository.existsByTitleIgnoreCase(title);
+    }
 }

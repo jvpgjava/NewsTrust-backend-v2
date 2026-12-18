@@ -16,4 +16,8 @@ public interface NewsAnalysisRepositoryPort {
     Optional<NewsAnalysis> findById(UUID id);
 
     List<NewsAnalysis> findAll();
+
+    default boolean existsBySourceUrlOrTitle(String sourceUrl, String title) {
+        return false;
+    }
 }
