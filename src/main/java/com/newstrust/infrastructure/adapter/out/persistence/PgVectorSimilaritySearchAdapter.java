@@ -7,6 +7,7 @@ import com.newstrust.domain.port.out.SimilaritySearchPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
+@Transactional(readOnly = true)
 public class PgVectorSimilaritySearchAdapter implements SimilaritySearchPort {
 
     private static final Logger log = LoggerFactory.getLogger(PgVectorSimilaritySearchAdapter.class);

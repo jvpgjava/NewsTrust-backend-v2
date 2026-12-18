@@ -118,8 +118,37 @@ public class AnalyzeNewsContentService implements AnalyzeNewsContentUseCase {
                                       AnachronismDetector anachronismDetector,
                                       UncertaintyAndCalibrationCalculator calibrationCalculator,
                                       AtomicClaimEvaluator atomicClaimEvaluator,
-                                      @Value("${newstrust.ai.gemini.chat-model:gemini}") String configuredModelName,
+                                      @Value("${newstrust.ai.provider:gemini}") String aiProvider,
+                                      @Value("${newstrust.ai.gemini.chat-model:gemini}") String geminiModelName,
+                                      @Value("${newstrust.ai.openai.chat-model:z-ai/glm-5.3-flash}") String openaiModelName,
                                       @Value("${newstrust.ai.gemini.temperature:0.0}") double configuredTemperature) {
+        this(embeddingGeneratorPort, similaritySearchPort, newsAnalysisRepositoryPort, llmExplanationPort,
+                sourceReputationPort, textConsistencyAnalyzerPort, disseminationPatternPort,
+                externalVerificationPort, claimDecomposerPort, credibilityScoreCalculator, crossVerificationScorer,
+                scoringProfileRegistry, textHighlightDetector, anachronismDetector, calibrationCalculator,
+                atomicClaimEvaluator,
+                "openai-compatible".equalsIgnoreCase(aiProvider) ? openaiModelName : geminiModelName,
+                configuredTemperature);
+    }
+
+    public AnalyzeNewsContentService(EmbeddingGeneratorPort embeddingGeneratorPort,
+                                      SimilaritySearchPort similaritySearchPort,
+                                      NewsAnalysisRepositoryPort newsAnalysisRepositoryPort,
+                                      LlmExplanationPort llmExplanationPort,
+                                      SourceReputationPort sourceReputationPort,
+                                      TextConsistencyAnalyzerPort textConsistencyAnalyzerPort,
+                                      DisseminationPatternPort disseminationPatternPort,
+                                      ExternalVerificationPort externalVerificationPort,
+                                      ClaimDecomposerPort claimDecomposerPort,
+                                      CredibilityScoreCalculator credibilityScoreCalculator,
+                                      CrossVerificationScorer crossVerificationScorer,
+                                      ScoringProfileRegistry scoringProfileRegistry,
+                                      TextHighlightDetector textHighlightDetector,
+                                      AnachronismDetector anachronismDetector,
+                                      UncertaintyAndCalibrationCalculator calibrationCalculator,
+                                      AtomicClaimEvaluator atomicClaimEvaluator,
+                                      String configuredModelName,
+                                      double configuredTemperature) {
         this.embeddingGeneratorPort = embeddingGeneratorPort;
         this.similaritySearchPort = similaritySearchPort;
         this.newsAnalysisRepositoryPort = newsAnalysisRepositoryPort;

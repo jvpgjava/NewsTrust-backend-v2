@@ -42,7 +42,10 @@ public class RssFeedFetcherAdapter implements TrustedRssFeedPort {
             new FeedDefinition("aosfatos.org", "https://www.aosfatos.org/noticias/feed/", true),
             new FeedDefinition("boatos.org", "https://www.boatos.org/feed", true),
             new FeedDefinition("e-farsas.com", "https://www.e-farsas.com/feed", true),
-            new FeedDefinition("g1.globo.com", "https://g1.globo.com/rss/g1/fato-ou-fake/", true)
+            new FeedDefinition("g1.globo.com", "https://g1.globo.com/rss/g1/fato-ou-fake/", true),
+            new FeedDefinition("chequeado.com", "https://chequeado.com/feed/", true),
+            new FeedDefinition("maldita.es", "https://maldita.es/rss/", true),
+            new FeedDefinition("snopes.com", "https://www.snopes.com/feed/", true)
     );
 
     private final boolean enabled;

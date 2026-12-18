@@ -27,12 +27,26 @@ public class GeminiLlmProvider {
 
     @Bean
     public ChatModel chatModel(
-            @Value("${newstrust.ai.gemini.api-key}") String apiKey,
-            @Value("${newstrust.ai.gemini.chat-model}") String modelName,
-            @Value("${newstrust.ai.gemini.temperature:0.0}") Double temperature) {
+            @Value("${newstrust.ai.provider:gemini}") String provider,
+            @Value("${newstrust.ai.gemini.api-key:}") String geminiApiKey,
+            @Value("${newstrust.ai.gemini.chat-model:gemini-2.5-flash}") String geminiModelName,
+            @Value("${newstrust.ai.gemini.temperature:0.0}") Double temperature,
+            @Value("${newstrust.ai.openai.base-url:https://api.trystac.com/v1}") String openaiBaseUrl,
+            @Value("${newstrust.ai.openai.api-key:}") String openaiApiKey,
+            @Value("${newstrust.ai.openai.chat-model:z-ai/glm-5.3-flash}") String openaiModelName,
+            @Value("${newstrust.ai.openai.timeout-seconds:45}") int openaiTimeoutSeconds) {
+        if ("openai-compatible".equalsIgnoreCase(provider)) {
+            return new OpenAiCompatibleChatModel(
+                    openaiBaseUrl,
+                    openaiApiKey,
+                    openaiModelName,
+                    temperature == null ? 0.0 : temperature,
+                    openaiTimeoutSeconds
+            );
+        }
         return GoogleAiGeminiChatModel.builder()
-                .apiKey(apiKey)
-                .modelName(modelName)
+                .apiKey(geminiApiKey)
+                .modelName(geminiModelName)
                 // Temperatura baixa/zero reduz variabilidade entre execucoes (artigo, Secao 4.4: reprodutibilidade).
                 .temperature(temperature)
                 .build();
@@ -40,11 +54,18 @@ public class GeminiLlmProvider {
 
     @Bean
     public EmbeddingModel embeddingModel(
-            @Value("${newstrust.ai.gemini.api-key}") String apiKey,
-            @Value("${newstrust.ai.gemini.embedding-model}") String modelName) {
+            @Value("${newstrust.ai.provider:gemini}") String provider,
+            @Value("${newstrust.ai.embedding-provider:auto}") String embeddingProvider,
+            @Value("${newstrust.ai.gemini.api-key:}") String geminiApiKey,
+            @Value("${newstrust.ai.gemini.embedding-model:gemini-embedding-001}") String geminiEmbeddingModel) {
+        boolean useLocal = "local".equalsIgnoreCase(embeddingProvider)
+                || ("auto".equalsIgnoreCase(embeddingProvider) && "openai-compatible".equalsIgnoreCase(provider));
+        if (useLocal) {
+            return new LocalFeatureHashingEmbeddingModel(NewsAnalysisEntity.EMBEDDING_DIMENSIONS);
+        }
         return GoogleAiEmbeddingModel.builder()
-                .apiKey(apiKey)
-                .modelName(modelName)
+                .apiKey(geminiApiKey)
+                .modelName(geminiEmbeddingModel)
                 .taskType(GoogleAiEmbeddingModel.TaskType.RETRIEVAL_DOCUMENT)
                 // gemini-embedding-2/001 usam Matryoshka Representation Learning e retornam
                 // 3072 dimensoes por padrao - truncamos para bater com o VECTOR(768) do

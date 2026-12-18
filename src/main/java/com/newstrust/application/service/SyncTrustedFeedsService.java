@@ -39,7 +39,8 @@ public class SyncTrustedFeedsService implements SyncTrustedFeedsUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(SyncTrustedFeedsService.class);
     private static final List<String> DEBUNK_HEADLINE_MARKERS = List.of(
-            "e falso", "falso que", "boato", "fake", "mentira", "enganoso", "desment", "farsa", "nao e verdade"
+            "e falso", "falso que", "boato", "fake", "mentira", "enganoso", "desment", "farsa", "nao e verdade",
+            "es falso", "bulo", "hoax", "false", "debunked", "misleading"
     );
 
     private final TrustedRssFeedPort rssFeedPort;

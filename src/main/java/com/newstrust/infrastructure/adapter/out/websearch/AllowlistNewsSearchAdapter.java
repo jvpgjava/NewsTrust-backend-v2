@@ -55,7 +55,11 @@ public class AllowlistNewsSearchAdapter implements ExternalVerificationPort {
             "snopes.com",
             "politifact.com",
             "factcheck.org",
-            "fullfact.org"
+            "fullfact.org",
+            "maldita.es",
+            "chequeado.com",
+            "newtral.es",
+            "poligrafo.sapo.pt"
     );
 
     static final Set<String> TRUSTED_NEWS_DOMAINS = Set.of(
@@ -79,7 +83,8 @@ public class AllowlistNewsSearchAdapter implements ExternalVerificationPort {
             "e falso", "falso que", "fake news", "e fake", "boato", "mentira",
             "enganoso", "distorcido", "nao e verdade", "desmentido", "desmente",
             "farsa", "fora de contexto", "checamos", "fato ou fake",
-            "false claim", "pants on fire", "hoax", "debunked", "misleading", "not true"
+            "false claim", "pants on fire", "hoax", "debunked", "misleading", "not true",
+            "es falso", "bulo", "enganoso", "desinformacion", "sin pruebas"
     );
 
     private static final List<String> CONFIRM_FACTCHECK_MARKERS = List.of(

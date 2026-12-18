@@ -8,6 +8,7 @@ import com.newstrust.domain.port.in.AnalyzeImageUseCase;
 import com.newstrust.domain.port.in.AnalyzeNewsContentUseCase;
 import com.newstrust.domain.port.out.MultimodalClaimExtractorPort;
 import com.newstrust.domain.port.out.NewsAnalysisRepositoryPort;
+import com.newstrust.domain.service.MediaProvenanceInspector;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -17,9 +18,9 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Orquestra a analise multimodal: valida tipo MIME e tamanho da imagem, extrai o
- * texto e sinais visuais via Gemini Multimodal e executa todo o pipeline deterministico
- * R/T/V/D com guardrails.
+ * Orquestra a analise multimodal: valida tipo MIME e tamanho da imagem, inspeciona
+ * metadados C2PA / sinais de midia sintetica, extrai o texto e sinais visuais via
+ * modelo multimodal e executa todo o pipeline deterministico R/T/V/D com guardrails.
  */
 @Service
 public class AnalyzeImageService implements AnalyzeImageUseCase {
@@ -30,6 +31,7 @@ public class AnalyzeImageService implements AnalyzeImageUseCase {
     private final MultimodalClaimExtractorPort multimodalExtractor;
     private final AnalyzeNewsContentUseCase analyzeNewsContentUseCase;
     private final NewsAnalysisRepositoryPort newsAnalysisRepository;
+    private final MediaProvenanceInspector provenanceInspector;
 
     public AnalyzeImageService(MultimodalClaimExtractorPort multimodalExtractor,
                                AnalyzeNewsContentUseCase analyzeNewsContentUseCase,
@@ -37,6 +39,7 @@ public class AnalyzeImageService implements AnalyzeImageUseCase {
         this.multimodalExtractor = multimodalExtractor;
         this.analyzeNewsContentUseCase = analyzeNewsContentUseCase;
         this.newsAnalysisRepository = newsAnalysisRepository;
+        this.provenanceInspector = new MediaProvenanceInspector();
     }
 
     @Override
@@ -44,6 +47,7 @@ public class AnalyzeImageService implements AnalyzeImageUseCase {
         validateImage(imageBytes, mimeType);
         String normalizedMime = mimeType.trim().toLowerCase(Locale.ROOT);
 
+        MediaProvenanceInspector.ProvenanceReport provenance = provenanceInspector.inspect(imageBytes);
         ExtractedImageClaim extracted = multimodalExtractor.extractFromImage(imageBytes, normalizedMime);
         NewsContentSubmission submission = new NewsContentSubmission(
                 extracted.title(),
@@ -53,25 +57,36 @@ public class AnalyzeImageService implements AnalyzeImageUseCase {
         );
 
         NewsAnalysis analysis = analyzeNewsContentUseCase.analyze(submission);
-        if (extracted.visualSignals().isEmpty()) {
+        if (extracted.visualSignals().isEmpty()
+                && provenance.warnings().isEmpty()
+                && provenance.positiveSignals().isEmpty()) {
             return analysis;
         }
 
-        // Mescla sinais visuais detectados no print (ex: "Encaminhada com frequencia", recorte sem fonte)
+        // Mescla sinais visuais detectados no print + metadados C2PA / midia sintetica
         Set<String> mergedSignals = new LinkedHashSet<>(analysis.insights().manipulationSignals());
         mergedSignals.addAll(extracted.visualSignals());
+        mergedSignals.addAll(provenance.warnings());
+
+        Set<String> mergedQuality = new LinkedHashSet<>(analysis.insights().qualitySignals());
+        mergedQuality.addAll(provenance.positiveSignals());
 
         AnalysisInsights original = analysis.insights();
         AnalysisInsights enrichedInsights = new AnalysisInsights(
                 original.contentType(),
                 new ArrayList<>(mergedSignals),
-                original.qualitySignals(),
+                new ArrayList<>(mergedQuality),
                 original.externalEvidence(),
                 original.lateralReadingSteps(),
                 original.promptInjectionDetected(),
                 original.guardrailFlags(),
                 original.evidenceCoverage(),
-                original.trace()
+                original.trace(),
+                original.atomicClaims(),
+                original.highlights(),
+                original.anachronismWarning(),
+                original.uncertaintyMargin(),
+                original.rebalancedScore()
         );
 
         NewsAnalysis enriched = new NewsAnalysis(

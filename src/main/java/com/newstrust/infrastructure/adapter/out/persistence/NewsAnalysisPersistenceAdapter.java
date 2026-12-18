@@ -5,12 +5,14 @@ import com.newstrust.domain.port.out.NewsAnalysisRepositoryPort;
 import com.newstrust.infrastructure.event.NewsAnalysisCreatedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 @Component
+@Transactional(readOnly = true)
 public class NewsAnalysisPersistenceAdapter implements NewsAnalysisRepositoryPort {
 
     private final NewsAnalysisJpaRepository jpaRepository;
@@ -23,6 +25,7 @@ public class NewsAnalysisPersistenceAdapter implements NewsAnalysisRepositoryPor
     }
 
     @Override
+    @Transactional
     public NewsAnalysis save(NewsAnalysis newsAnalysis) {
         NewsAnalysisEntity saved = jpaRepository.save(NewsAnalysisEntity.fromDomain(newsAnalysis));
         NewsAnalysis domain = saved.toDomain();

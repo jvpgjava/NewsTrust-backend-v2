@@ -8,6 +8,7 @@ import com.newstrust.domain.model.NewsGraphNodeDetail;
 import com.newstrust.domain.model.SourceAnalysis;
 import com.newstrust.domain.port.out.TrustGraphRepositoryPort;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -26,6 +27,7 @@ import java.util.UUID;
  * indice HNSW usado na analise de conteudo.
  */
 @Component
+@Transactional(readOnly = true)
 public class TrustGraphPersistenceAdapter implements TrustGraphRepositoryPort {
 
     private static final double SOURCE_CREDIBILITY_SIMILARITY_THRESHOLD = 15.0;

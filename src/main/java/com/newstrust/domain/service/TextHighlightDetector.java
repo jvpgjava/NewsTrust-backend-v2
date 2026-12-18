@@ -23,7 +23,8 @@ public class TextHighlightDetector {
                     Pattern.compile(
                             "(compartilhe antes que (apaguem|deletem)|repasse (para todos|nos grupos|antes que censurem|para \\d+)"
                                     + "|mande (em todos os grupos|para toda sua fam[ií]lia|para seus contatos)"
-                                    + "|espalhe essa mensagem|encaminhada com frequ[eê]ncia|alerta m[aá]ximo|aten[cç][aã]o m[aá]xima|\\burgente\\b)",
+                                    + "|espalhe essa mensagem|encaminhada com frequ[eê]ncia|alerta m[aá]ximo|aten[cç][aã]o m[aá]xima|\\burgente\\b"
+                                    + "|share before they delete|forward to everyone|comparte antes que lo borren|cadena de whatsapp)",
                             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
                     )
             ),
@@ -33,7 +34,8 @@ public class TextHighlightDetector {
                     Pattern.compile(
                             "(a m[ií]dia esconde|grande m[ií]dia omite|verdade que ningu[eé]m conta"
                                     + "|eles n[aã]o querem que voc[eê] saiba|plano secreto|nova ordem mundial"
-                                    + "|censurado pela imprensa|m[eé]dicos odeiam|ind[uú]stria farmac[eê]utica esconde|governo oculta)",
+                                    + "|censurado pela imprensa|m[eé]dicos odeiam|ind[uú]stria farmac[eê]utica esconde|governo oculta"
+                                    + "|mainstream media hides|they don'?t want you to know|secret plan|los medios ocultan|la verdad que nadie cuenta)",
                             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
                     )
             ),
@@ -42,7 +44,8 @@ public class TextHighlightDetector {
                     "Promete solução milagrosa ou usa gatilho sensacionalista típico de clickbait.",
                     Pattern.compile(
                             "(voc[eê] n[aã]o vai acreditar|o motivo vai te chocar|cura definitiva"
-                                    + "|100% comprovad[oa]|receita milagrosa|elimina em \\d+ horas|segredo revelado)",
+                                    + "|100% comprovad[oa]|receita milagrosa|elimina em \\d+ horas|segredo revelado"
+                                    + "|miracle cure|100% proven|cura milagrosa|remedio milagroso)",
                             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
                     )
             ),

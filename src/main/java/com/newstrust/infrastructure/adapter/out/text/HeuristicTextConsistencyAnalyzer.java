@@ -37,7 +37,9 @@ public class HeuristicTextConsistencyAnalyzer {
     private static final Pattern DIRECT_QUOTE = Pattern.compile("[\"“][^\"”]{12,}[\"”]");
     private static final Pattern CONCRETE_DATA = Pattern.compile("\\b(\\d{1,3}([.,]\\d+)?%|R\\$\\s*\\d|\\d{4}|\\d{1,2}\\s+de\\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro))\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern NAMED_ATTRIBUTION = Pattern.compile(
-            "\\b(segundo\\s+(o|a|os|as)|de\\s+acordo\\s+com|informou\\s+(o|a)|divulgou\\s+(o|a)|nota\\s+oficial|pesquisa\\s+do|dados\\s+do|relatorio\\s+da|ministerio\\s+da|universidade|instituto)\\b",
+            "\\b(segundo\\s+(o|a|os|as)|de\\s+acordo\\s+com|informou\\s+(o|a)|divulgou\\s+(o|a)|nota\\s+oficial|pesquisa\\s+do|dados\\s+do|relatorio\\s+da|ministerio\\s+da|universidade|instituto"
+                    + "|according\\s+to|official\\s+statement|study\\s+by|report\\s+from|ministry\\s+of|university"
+                    + "|segun\\s+(el|la|los|las)|de\\s+acuerdo\\s+con|informo\\s+(el|la)|comunicado\\s+oficial|ministerio\\s+de|universidad)\\b",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -61,7 +63,9 @@ public class HeuristicTextConsistencyAnalyzer {
                             "compartilhe antes que apaguem", "compartilhe antes que deletem",
                             "repasse antes que censurem", "repasse para todos", "repasse nos grupos",
                             "mande para toda sua familia", "espalhe essa mensagem", "antes que tirem do ar",
-                            "urgente", "alerta maximo", "atencao maxima", "share before they delete"
+                            "urgente", "alerta maximo", "atencao maxima",
+                            "share before they delete", "forward to everyone", "spread the word now",
+                            "comparte antes que lo borren", "reenvia a todos", "cadena de whatsapp", "alerta maxima"
                     )
             ),
             new SignalRule(
@@ -70,7 +74,8 @@ public class HeuristicTextConsistencyAnalyzer {
                     List.of(
                             "chocante", "bomba", "escandalo total", "aterrorizante", "revoltante",
                             "destruicao total", "fim do mundo", "vergonha nacional", "caos total",
-                            "shocking", "bombshell", "terrifying"
+                            "shocking", "bombshell", "terrifying", "total chaos",
+                            "impactante", "escandalo mundial", "aterrador", "caos absoluto"
                     )
             ),
             new SignalRule(
@@ -80,7 +85,9 @@ public class HeuristicTextConsistencyAnalyzer {
                             "midia esconde", "grande midia omite", "verdade que ninguem conta",
                             "eles nao querem que voce saiba", "plano secreto", "nova ordem mundial",
                             "censurado pela imprensa", "medicos odeiam", "industria farmaceutica esconde",
-                            "governo oculta", "they dont want you to know", "mainstream media hides"
+                            "governo oculta", "they dont want you to know", "mainstream media hides",
+                            "secret plan", "doctors hate this", "big pharma hides",
+                            "los medios ocultan", "la verdad que nadie cuenta", "no quieren que sepas", "plan secreto"
                     )
             ),
             new SignalRule(
@@ -89,7 +96,8 @@ public class HeuristicTextConsistencyAnalyzer {
                     List.of(
                             "voce nao vai acreditar", "o motivo vai te chocar", "cura definitiva",
                             "100% comprovado", "receita milagrosa", "elimina em 24 horas",
-                            "segredo revelado", "truque secreto", "you wont believe", "miracle cure"
+                            "segredo revelado", "truque secreto", "you wont believe", "miracle cure",
+                            "100% proven", "cura milagrosa", "no vas a creer", "remedio milagroso"
                     )
             ),
             new SignalRule(
@@ -97,7 +105,8 @@ public class HeuristicTextConsistencyAnalyzer {
                     10.0,
                     List.of(
                             "ou voce acorda ou", "so existem dois lados", "todo mundo sabe que",
-                            "todos os politicos sao", "ninguem tem coragem de dizer", "acorde povo"
+                            "todos os politicos sao", "ninguem tem coragem de dizer", "acorde povo",
+                            "wake up people", "everyone knows that", "despierta pueblo", "todos los politicos son"
                     )
             ),
             new SignalRule(
@@ -106,19 +115,23 @@ public class HeuristicTextConsistencyAnalyzer {
                     List.of(
                             "um amigo medico disse", "vazou no whatsapp", "recebi no grupo",
                             "segundo fontes ocultas", "dizem por ai", "fonte secreta confirmou",
-                            "ouvi dizer que", "audio vazado comprova"
+                            "ouvi dizer que", "audio vazado comprova",
+                            "leaked audio proves", "secret source confirmed", "a doctor friend told me",
+                            "audio filtrado confirma", "fuentes ocultas", "un amigo medico dijo"
                     )
             )
     );
 
     private static final List<String> SATIRE_MARKERS = List.of(
             "sensacionalista", "noticia ficticia", "texto satirico", "humor politico",
-            "ironia", "sarcasmo", "parodia", "the onion", "satira"
+            "ironia", "sarcasmo", "parodia", "the onion", "babylon bee", "el mundo today", "satira"
     );
 
     private static final List<String> OPINION_MARKERS = List.of(
             "na minha opiniao", "ao meu ver", "acredito que", "artigo de opiniao",
-            "editorial", "coluna de opiniao", "penso que", "defendo que"
+            "editorial", "coluna de opiniao", "penso que", "defendo que",
+            "in my opinion", "opinion piece", "i believe that",
+            "en mi opinion", "articulo de opinion", "creo que"
     );
 
     private static final Set<String> STOPWORDS = Set.of(
